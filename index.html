@@ -1,0 +1,828 @@
+import React, { useState, useEffect } from 'react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from 'firebase/auth';
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, deleteDoc, doc, Timestamp } from 'firebase/firestore';
+import { 
+  MapPin, 
+  Clock, 
+  Camera, 
+  DollarSign, 
+  CheckCircle, 
+  XCircle, 
+  Award, 
+  BookOpen, 
+  Navigation, 
+  UploadCloud,
+  Trash2,
+  Menu,
+  X,
+  MessageSquare,
+  Send,
+  Star,
+  ThumbsUp,
+  AlertTriangle
+} from 'lucide-react';
+
+// --- Firebase Configuration ---
+const firebaseConfig = JSON.parse(__firebase_config);
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+// --- Components ---
+
+// 1. Navigation Component
+const Navbar = ({ activeTab, setActiveTab }) => {
+  const [isOpen, setIsOpen] = useState(false);
+
+  const tabs = [
+    { id: 'home', label: '行程總覽', icon: <MapPin className="w-5 h-5" /> },
+    { id: 'quiz', label: '探索任務', icon: <BookOpen className="w-5 h-5" /> },
+    { id: 'ledger', label: '雲端記帳', icon: <DollarSign className="w-5 h-5" /> },
+    { id: 'upload', label: '影像紀錄', icon: <Camera className="w-5 h-5" /> },
+    { id: 'reflection', label: '活動反思', icon: <MessageSquare className="w-5 h-5" /> },
+  ];
+
+  return (
+    <nav className="bg-yellow-400 text-slate-800 shadow-lg sticky top-0 z-50">
+      <div className="max-w-4xl mx-auto px-4">
+        <div className="flex justify-between items-center h-16">
+          <div className="flex items-center space-x-2 font-black text-xl tracking-wider">
+            <Navigation className="w-8 h-8 text-blue-600" />
+            <span>台北藝科漫遊</span>
+          </div>
+
+          {/* Desktop Menu */}
+          <div className="hidden md:flex space-x-2">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center space-x-1 px-3 py-2 rounded-full font-bold transition-all text-sm lg:text-base ${
+                  activeTab === tab.id 
+                    ? 'bg-blue-600 text-white shadow-md transform scale-105' 
+                    : 'hover:bg-yellow-300 text-slate-700'
+                }`}
+              >
+                {tab.icon}
+                <span>{tab.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Mobile Menu Button */}
+          <div className="md:hidden">
+            <button onClick={() => setIsOpen(!isOpen)} className="p-2">
+              {isOpen ? <X className="w-8 h-8" /> : <Menu className="w-8 h-8" />}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Menu Dropdown */}
+      {isOpen && (
+        <div className="md:hidden bg-yellow-300 pb-4 px-4 animate-fade-in shadow-inner">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => {
+                setActiveTab(tab.id);
+                setIsOpen(false);
+              }}
+              className={`flex items-center space-x-3 w-full p-4 rounded-xl mb-2 font-bold text-lg ${
+                activeTab === tab.id ? 'bg-blue-600 text-white' : 'bg-white/50 text-slate-800'
+              }`}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </nav>
+  );
+};
+
+// 2. Home/Itinerary Component
+const Itinerary = () => {
+  const schedule = [
+    { time: "09:00", activity: "捷運出發", desc: "前往國立臺灣博物館", type: "transport" },
+    { time: "09:30", activity: "國立臺灣博物館", desc: "古生物展 - 科學探索", type: "science" },
+    { time: "11:00", activity: "西門町商圈", desc: "午餐與街區觀察", type: "life" },
+    { time: "12:30", activity: "捷運移動", desc: "前往松山文創園區", type: "transport" },
+    { time: "13:00", activity: "松山文創園區", desc: "參觀菸廠歷史與特展", type: "art" },
+    { time: "14:30", activity: "賦歸", desc: "捷運回圓山站集合", type: "transport" },
+  ];
+
+  const getTypeColor = (type) => {
+    switch(type) {
+      case 'science': return 'bg-green-100 border-green-500 text-green-800';
+      case 'art': return 'bg-purple-100 border-purple-500 text-purple-800';
+      case 'life': return 'bg-orange-100 border-orange-500 text-orange-800';
+      default: return 'bg-blue-50 border-blue-400 text-blue-800';
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-slide-up">
+      <div className="bg-white rounded-3xl p-6 shadow-xl border-b-8 border-blue-200">
+        <h2 className="text-3xl font-black text-center text-blue-600 mb-2">今日任務：時空探險</h2>
+        <p className="text-center text-gray-500 text-lg">2026年1月30日 • 探索台北的過去與未來</p>
+      </div>
+
+      <div className="relative">
+        <div className="absolute left-6 top-4 bottom-4 w-1 bg-gray-300 rounded-full"></div>
+        <div className="space-y-6">
+          {schedule.map((item, index) => (
+            <div key={index} className="relative flex items-start pl-14">
+              <div className="absolute left-3 top-3 w-7 h-7 bg-yellow-400 rounded-full border-4 border-white shadow-md z-10"></div>
+              <div className={`flex-1 p-5 rounded-2xl border-l-8 shadow-md ${getTypeColor(item.type)}`}>
+                <div className="flex items-center mb-2">
+                  <Clock className="w-5 h-5 mr-2 opacity-70" />
+                  <span className="font-bold text-xl">{item.time}</span>
+                </div>
+                <h3 className="text-2xl font-black mb-1">{item.activity}</h3>
+                <p className="text-lg opacity-90">{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// 3. Quiz Component
+const Quiz = () => {
+  const [answers, setAnswers] = useState({});
+  const [showFeedback, setShowFeedback] = useState(null);
+
+  const questions = [
+    {
+      id: 1,
+      title: "恐龍的大餐",
+      location: "土銀展示館",
+      question: "那隻有長長脖子與尾巴的巨大恐龍，牠通常吃什麼維生？",
+      options: [
+        { id: "A", text: "獵捕其他小恐龍 (肉食性)" },
+        { id: "B", text: "森林裡的植物葉子 (草食性)" },
+        { id: "C", text: "只喝水不吃東西" },
+        { id: "D", text: "飛到海裡抓魚吃" }
+      ],
+      correct: "B",
+      explanation: "沒錯！長頸龍（如黃河巨龍）通常利用長脖子取食高處的樹葉，是草食性恐龍喔！"
+    },
+    {
+      id: 2,
+      title: "頭頂的秘密",
+      location: "臺博館本館",
+      question: "走進大廳抬頭看，天花板上有什麼特別的裝飾？",
+      options: [
+        { id: "A", text: "彩色鑲嵌玻璃窗" },
+        { id: "B", text: "真正的恐龍標本" },
+        { id: "C", text: "台灣水果照片" },
+        { id: "D", text: "超大日光燈" }
+      ],
+      correct: "A",
+      explanation: "答對了！那是華麗的彩色鑲嵌玻璃，讓光線灑落下來非常莊嚴美麗。"
+    },
+    {
+      id: 3,
+      title: "老房子的前世",
+      location: "土銀展示館",
+      question: "這棟有厚重高柱子和大金庫的建築，以前是做什麼的？",
+      options: [
+        { id: "A", text: "玩具百貨公司" },
+        { id: "B", text: "火車站" },
+        { id: "C", text: "銀行 (勸業銀行)" },
+        { id: "D", text: "軍事堡壘" }
+      ],
+      correct: "C",
+      explanation: "賓果！它前身是「日本勸業銀行」，所以裡面才有巨大的金庫可以參觀。"
+    },
+    {
+      id: 4,
+      title: "松菸的設計",
+      location: "松山文創園區",
+      question: "松山菸廠當年的設計理念是什麼？",
+      options: [
+        { id: "A", text: "華麗的皇室風格" },
+        { id: "B", text: "照顧員工生活的「工業村」" },
+        { id: "C", text: "全封閉無窗設計" },
+        { id: "D", text: "禁止在台灣銷售" }
+      ],
+      correct: "B",
+      explanation: "正確！松山菸廠是首創「工業村」概念，有食堂、澡堂、育嬰室，非常人性化。"
+    }
+  ];
+
+  const handleSelect = (qId, optionId) => {
+    const isCorrect = optionId === questions.find(q => q.id === qId).correct;
+    setAnswers({ ...answers, [qId]: optionId });
+    setShowFeedback({ id: qId, isCorrect });
+  };
+
+  return (
+    <div className="space-y-8 animate-slide-up pb-10">
+      <div className="bg-indigo-600 text-white p-6 rounded-3xl shadow-xl text-center">
+        <h2 className="text-3xl font-black mb-2 flex justify-center items-center gap-2">
+          <Award className="w-8 h-8 text-yellow-300" />
+          知識挑戰賽
+        </h2>
+        <p>完成所有題目，成為藝科達人！</p>
+      </div>
+
+      {questions.map((q, idx) => (
+        <div key={q.id} className="bg-white rounded-3xl shadow-lg overflow-hidden border-2 border-indigo-50">
+          <div className="bg-indigo-50 p-4 border-b border-indigo-100 flex justify-between items-center">
+            <span className="bg-indigo-500 text-white px-3 py-1 rounded-full text-sm font-bold">Q{idx + 1}</span>
+            <span className="text-indigo-600 font-bold flex items-center gap-1">
+              <MapPin className="w-4 h-4" /> {q.location}
+            </span>
+          </div>
+          <div className="p-6">
+            <h3 className="text-xl font-bold text-gray-800 mb-6 leading-relaxed">{q.question}</h3>
+            
+            <div className="grid grid-cols-1 gap-3">
+              {q.options.map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => handleSelect(q.id, opt.id)}
+                  disabled={answers[q.id] === q.correct}
+                  className={`p-4 rounded-xl text-left font-semibold transition-all flex justify-between items-center ${
+                    answers[q.id] === opt.id
+                      ? opt.id === q.correct
+                        ? 'bg-green-100 border-2 border-green-500 text-green-800'
+                        : 'bg-red-100 border-2 border-red-500 text-red-800'
+                      : 'bg-gray-50 hover:bg-indigo-50 border-2 border-transparent hover:border-indigo-200 text-gray-700'
+                  }`}
+                >
+                  <span>{opt.text}</span>
+                  {answers[q.id] === opt.id && (
+                    opt.id === q.correct ? <CheckCircle className="text-green-600 w-6 h-6" /> : <XCircle className="text-red-600 w-6 h-6" />
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Feedback Area */}
+            {answers[q.id] && (
+               <div className={`mt-6 p-4 rounded-xl animate-fade-in ${
+                 answers[q.id] === q.correct ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'
+               }`}>
+                 <p className="font-bold text-lg mb-1">
+                   {answers[q.id] === q.correct ? "🎉 答對了！" : "💪 再試一次！"}
+                 </p>
+                 {answers[q.id] === q.correct && <p>{q.explanation}</p>}
+               </div>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+// 4. Cloud Ledger (Firestore) Component
+const CloudLedger = ({ user }) => {
+  const [items, setItems] = useState([]);
+  const [newItem, setNewItem] = useState({ name: '', amount: '', note: '' });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    
+    // Using a specific collection path as per rules
+    const q = query(
+      collection(db, 'artifacts', appId, 'public', 'data', 'travel_expenses'),
+      orderBy('createdAt', 'desc')
+    );
+
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      const expenses = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data()
+      }));
+      setItems(expenses);
+    }, (error) => {
+      console.error("Error fetching expenses:", error);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  const handleAdd = async (e) => {
+    e.preventDefault();
+    if (!user || !newItem.name || !newItem.amount) return;
+
+    setLoading(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'travel_expenses'), {
+        name: newItem.name,
+        amount: Number(newItem.amount),
+        note: newItem.note,
+        createdAt: Timestamp.now(),
+        userId: user.uid
+      });
+      setNewItem({ name: '', amount: '', note: '' });
+    } catch (err) {
+      console.error(err);
+    }
+    setLoading(false);
+  };
+
+  const handleDelete = async (id) => {
+    if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+    try {
+      await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'travel_expenses', id));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const total = items.reduce((sum, item) => sum + item.amount, 0);
+
+  return (
+    <div className="space-y-6 animate-slide-up">
+      <div className="bg-emerald-600 text-white p-6 rounded-3xl shadow-xl">
+        <h2 className="text-3xl font-black mb-2 flex items-center gap-2">
+          <DollarSign className="w-8 h-8" /> 雲端記帳本
+        </h2>
+        <div className="flex justify-between items-end mt-4">
+          <span className="text-emerald-100">目前總花費</span>
+          <span className="text-4xl font-bold">${total}</span>
+        </div>
+      </div>
+
+      {/* Input Form */}
+      <form onSubmit={handleAdd} className="bg-white p-6 rounded-3xl shadow-lg border-2 border-emerald-100">
+        <h3 className="text-xl font-bold text-gray-800 mb-4">新增一筆消費</h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+          <input
+            type="text"
+            placeholder="項目 (如: 博物館門票)"
+            className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-emerald-500 outline-none text-lg"
+            value={newItem.name}
+            onChange={e => setNewItem({...newItem, name: e.target.value})}
+            required
+          />
+          <input
+            type="number"
+            placeholder="金額"
+            className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-emerald-500 outline-none text-lg"
+            value={newItem.amount}
+            onChange={e => setNewItem({...newItem, amount: e.target.value})}
+            required
+          />
+          <input
+            type="text"
+            placeholder="備註 (選填)"
+            className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-emerald-500 outline-none text-lg"
+            value={newItem.note}
+            onChange={e => setNewItem({...newItem, note: e.target.value})}
+          />
+        </div>
+        <button 
+          disabled={loading}
+          type="submit" 
+          className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl transition-colors shadow-md active:scale-95 transform"
+        >
+          {loading ? "儲存中..." : "＋ 新增紀錄"}
+        </button>
+      </form>
+
+      {/* List */}
+      <div className="space-y-3">
+        {items.map(item => (
+          <div key={item.id} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <div className="bg-emerald-100 p-2 rounded-lg">
+                <DollarSign className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div>
+                <p className="font-bold text-gray-800 text-lg">{item.name}</p>
+                {item.note && <p className="text-sm text-gray-500">{item.note}</p>}
+              </div>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="font-bold text-xl text-gray-700">${item.amount}</span>
+              <button 
+                onClick={() => handleDelete(item.id)}
+                className="text-gray-300 hover:text-red-500 transition-colors"
+              >
+                <Trash2 className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        ))}
+        {items.length === 0 && (
+          <div className="text-center py-10 text-gray-400 bg-gray-50 rounded-3xl border-2 border-dashed border-gray-200">
+            尚無紀錄，快來記下第一筆花費吧！
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// 5. Upload Component
+const PhotoUpload = () => {
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('idle'); // idle, success
+
+  const handleFileSelect = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setSelectedFile(file);
+      setPreview(URL.createObjectURL(file));
+      setUploadStatus('idle');
+    }
+  };
+
+  const handleFakeUpload = () => {
+    if (!selectedFile) return;
+    setIsUploading(true);
+    // Simulate upload delay
+    setTimeout(() => {
+      setIsUploading(false);
+      setUploadStatus('success');
+    }, 2000);
+  };
+
+  const openGoogleDrive = () => {
+    // Placeholder link for Google Drive
+    window.open('https://drive.google.com', '_blank');
+  };
+
+  return (
+    <div className="space-y-6 animate-slide-up pb-10">
+      <div className="bg-sky-500 text-white p-6 rounded-3xl shadow-xl text-center">
+        <h2 className="text-3xl font-black mb-2 flex justify-center items-center gap-2">
+          <Camera className="w-8 h-8" /> 影像紀錄牆
+        </h2>
+        <p>上傳你的精彩瞬間，與小組分享！</p>
+      </div>
+
+      <div className="bg-white p-6 rounded-3xl shadow-lg border-2 border-sky-100">
+        
+        {/* Upload Area */}
+        <div className="border-4 border-dashed border-sky-200 rounded-2xl p-8 text-center hover:bg-sky-50 transition-colors cursor-pointer relative">
+          <input 
+            type="file" 
+            accept="image/*" 
+            onChange={handleFileSelect} 
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          />
+          {!preview ? (
+            <div className="flex flex-col items-center text-sky-400">
+              <UploadCloud className="w-16 h-16 mb-2" />
+              <p className="font-bold text-lg">點擊此處選擇照片</p>
+              <p className="text-sm opacity-70">支援 JPG, PNG 格式</p>
+            </div>
+          ) : (
+            <div className="relative">
+              <img src={preview} alt="Preview" className="max-h-64 mx-auto rounded-lg shadow-md" />
+              <div className="absolute top-2 right-2 bg-black/50 text-white px-3 py-1 rounded-full text-xs">預覽中</div>
+            </div>
+          )}
+        </div>
+
+        {/* Action Buttons */}
+        {selectedFile && uploadStatus !== 'success' && (
+          <button
+            onClick={handleFakeUpload}
+            disabled={isUploading}
+            className={`w-full mt-4 py-3 rounded-xl font-bold text-white shadow-md transition-all ${
+              isUploading ? 'bg-gray-400' : 'bg-sky-500 hover:bg-sky-600 active:scale-95'
+            }`}
+          >
+            {isUploading ? '正在上傳雲端...' : '確認上傳'}
+          </button>
+        )}
+
+        {uploadStatus === 'success' && (
+          <div className="mt-4 bg-green-100 text-green-800 p-4 rounded-xl text-center font-bold flex flex-col items-center">
+            <CheckCircle className="w-10 h-10 mb-2 text-green-600" />
+            <p>照片已成功儲存！</p>
+            <p className="text-sm font-normal mt-1 text-green-700">記得將重要檔案備份到班級 Google Drive 喔。</p>
+          </div>
+        )}
+
+        <hr className="my-6 border-gray-200" />
+
+        <div className="text-center">
+          <p className="text-gray-500 mb-3">需要存取更多檔案嗎？</p>
+          <button 
+            onClick={openGoogleDrive}
+            className="inline-flex items-center gap-2 bg-white border-2 border-gray-200 hover:border-sky-500 text-gray-700 hover:text-sky-600 px-6 py-3 rounded-xl font-bold transition-all"
+          >
+            <img src="https://upload.wikimedia.org/wikipedia/commons/d/da/Google_Drive_logo_%282020-present%29.svg" alt="Drive" className="w-6 h-6" />
+            開啟班級 Google Drive
+          </button>
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+// 6. Reflection Component (New)
+const Reflection = ({ user }) => {
+  const [formData, setFormData] = useState({
+    learning_museum_wow: '',
+    learning_park_modern: '',
+    learning_museum_feature: '',
+    problem_has_issue: false,
+    problem_desc: '',
+    problem_solution: '',
+    team_score: 8,
+    team_thank: '',
+    team_improve: ''
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value
+    }));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      alert("請先登入");
+      return;
+    }
+    
+    setSubmitting(true);
+    try {
+      await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'reflections'), {
+        ...formData,
+        userId: user.uid,
+        submittedAt: Timestamp.now()
+      });
+      setSubmitted(true);
+    } catch (error) {
+      console.error("Error saving reflection:", error);
+      alert("儲存失敗，請重試");
+    }
+    setSubmitting(false);
+  };
+
+  if (submitted) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] bg-white rounded-3xl p-8 shadow-xl animate-slide-up">
+        <CheckCircle className="w-20 h-20 text-pink-500 mb-4" />
+        <h2 className="text-3xl font-black text-gray-800 mb-2">反思日誌已提交！</h2>
+        <p className="text-gray-500 text-center mb-6">太棒了！今天的學習旅程圓滿結束。</p>
+        <button 
+          onClick={() => setSubmitted(false)}
+          className="bg-pink-100 text-pink-600 font-bold px-6 py-2 rounded-full hover:bg-pink-200 transition-colors"
+        >
+          修改內容
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 animate-slide-up pb-10">
+      <div className="bg-pink-500 text-white p-6 rounded-3xl shadow-xl">
+        <h2 className="text-3xl font-black mb-2 flex items-center gap-2">
+          <MessageSquare className="w-8 h-8" /> 活動反思日誌
+        </h2>
+        <p className="opacity-90">靜下心來，回顧今天的精彩時刻。</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Section 1: 學習收穫 */}
+        <div className="bg-white p-6 rounded-3xl shadow-lg border-l-8 border-pink-300">
+          <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-pink-500" /> 一、學習收穫
+          </h3>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="block text-gray-700 font-bold mb-2">1. 在國立臺灣博物館中，最令我驚嘆的事物是？原因為何？</label>
+              <textarea 
+                name="learning_museum_wow"
+                value={formData.learning_museum_wow}
+                onChange={handleChange}
+                className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-pink-400 outline-none min-h-[80px]"
+                placeholder="例如：恐龍的骨架真的好巨大..."
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-gray-700 font-bold mb-2">2. 在松山文創園區，最令我印象深刻的現代用途為何？</label>
+              <textarea 
+                name="learning_park_modern"
+                value={formData.learning_park_modern}
+                onChange={handleChange}
+                className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-pink-400 outline-none min-h-[80px]"
+                placeholder="例如：舊倉庫變成了設計展覽館..."
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-gray-700 font-bold mb-2">3. 國立臺灣博物館有何展覽特色？</label>
+              <textarea 
+                name="learning_museum_feature"
+                value={formData.learning_museum_feature}
+                onChange={handleChange}
+                className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-pink-400 outline-none min-h-[80px]"
+                placeholder="我覺得它的展覽..."
+                required
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Section 2: 問題解決 */}
+        <div className="bg-white p-6 rounded-3xl shadow-lg border-l-8 border-orange-300">
+          <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-orange-500" /> 二、問題解決
+          </h3>
+          
+          <div className="flex items-center gap-4 mb-4">
+            <span className="font-bold text-gray-700">今天是否有發生突發狀況？</span>
+            <div className="flex gap-4">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  name="problem_has_issue"
+                  checked={!formData.problem_has_issue}
+                  onChange={() => setFormData(prev => ({...prev, problem_has_issue: false}))}
+                  className="w-5 h-5 accent-orange-500"
+                /> 否
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input 
+                  type="checkbox" 
+                  name="problem_has_issue"
+                  checked={formData.problem_has_issue}
+                  onChange={() => setFormData(prev => ({...prev, problem_has_issue: true}))}
+                  className="w-5 h-5 accent-orange-500"
+                /> 是
+              </label>
+            </div>
+          </div>
+
+          {formData.problem_has_issue && (
+            <div className="space-y-4 animate-fade-in bg-orange-50 p-4 rounded-xl">
+              <div>
+                <label className="block text-gray-700 font-bold mb-2">狀況為：</label>
+                <input 
+                  type="text"
+                  name="problem_desc"
+                  value={formData.problem_desc}
+                  onChange={handleChange}
+                  className="w-full p-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"
+                  placeholder="例如：搭錯捷運方向..."
+                />
+              </div>
+              <div>
+                <label className="block text-gray-700 font-bold mb-2">我們的解決方法為：</label>
+                <input 
+                  type="text"
+                  name="problem_solution"
+                  value={formData.problem_solution}
+                  onChange={handleChange}
+                  className="w-full p-3 rounded-xl border-2 border-orange-200 focus:border-orange-400 outline-none"
+                  placeholder="我們趕快下車換對面月台..."
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Section 3: 團隊合作 */}
+        <div className="bg-white p-6 rounded-3xl shadow-lg border-l-8 border-blue-300">
+          <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center gap-2">
+            <ThumbsUp className="w-5 h-5 text-blue-500" /> 三、團隊合作
+          </h3>
+          
+          <div className="space-y-6">
+            <div>
+              <label className="block text-gray-700 font-bold mb-2 flex justify-between">
+                <span>今日團隊合作評分 (1~10)</span>
+                <span className="text-blue-600 text-xl">{formData.team_score} 分</span>
+              </label>
+              <input 
+                type="range" 
+                min="1" 
+                max="10" 
+                name="team_score"
+                value={formData.team_score}
+                onChange={handleChange}
+                className="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-500"
+              />
+              <div className="flex justify-between text-xs text-gray-400 mt-1">
+                <span>需加油</span>
+                <span>超棒</span>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-gray-700 font-bold mb-2">我今天最想感謝的同學是...因為他/她...</label>
+              <textarea 
+                name="team_thank"
+                value={formData.team_thank}
+                onChange={handleChange}
+                className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-blue-400 outline-none min-h-[80px]"
+                placeholder="我想感謝王小明，因為他在我迷路時..."
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-gray-700 font-bold mb-2">如果還有下次，我覺得我們小組可以改進的地方為：</label>
+              <textarea 
+                name="team_improve"
+                value={formData.team_improve}
+                onChange={handleChange}
+                className="w-full p-3 rounded-xl border-2 border-gray-200 focus:border-blue-400 outline-none min-h-[80px]"
+                placeholder="我們可以更準時集合..."
+                required
+              />
+            </div>
+          </div>
+        </div>
+
+        <button 
+          type="submit" 
+          disabled={submitting}
+          className="w-full bg-pink-500 hover:bg-pink-600 text-white font-bold py-4 rounded-xl shadow-lg transform active:scale-95 transition-all flex justify-center items-center gap-2 text-lg"
+        >
+          {submitting ? '提交中...' : <><Send className="w-5 h-5" /> 提交反思日誌</>}
+        </button>
+      </form>
+    </div>
+  );
+};
+
+// --- Main App Component ---
+export default function App() {
+  const [activeTab, setActiveTab] = useState('home');
+  const [user, setUser] = useState(null);
+
+  // Authentication Setup
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (error) {
+        console.error("Auth Error", error);
+      }
+    };
+    initAuth();
+
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+      setUser(currentUser);
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  return (
+    <div className="min-h-screen bg-slate-50 font-sans pb-24 md:pb-0">
+      <Navbar activeTab={activeTab} setActiveTab={setActiveTab} />
+      
+      <main className="max-w-3xl mx-auto p-4 md:p-8">
+        {activeTab === 'home' && <Itinerary />}
+        {activeTab === 'quiz' && <Quiz />}
+        {activeTab === 'ledger' && <CloudLedger user={user} />}
+        {activeTab === 'upload' && <PhotoUpload />}
+        {activeTab === 'reflection' && <Reflection user={user} />}
+      </main>
+
+      {/* Global CSS for Animations */}
+      <style>{`
+        @keyframes slide-up {
+          from { opacity: 0; transform: translateY(20px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes fade-in {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        .animate-slide-up {
+          animation: slide-up 0.5s ease-out forwards;
+        }
+        .animate-fade-in {
+          animation: fade-in 0.3s ease-out forwards;
+        }
+      `}</style>
+    </div>
+  );
+}
